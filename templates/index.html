@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Content Authenticity Analyzer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;700;800&family=Inter:wght@400;600&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <!-- Phosphor Icons for modern sleek icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+</head>
+
+<body>
+    <div class="background-blobs">
+        <div class="blob top-left"></div>
+        <div class="blob bottom-right"></div>
+    </div>
+
+    <div class="container">
+        <header class="hero">
+            <div class="badge"><i class="ph-bold ph-shield-check"></i> ML Powered</div>
+            <h1 class="gradient-text">Content Authenticity Analyzer</h1>
+            <p>Paste any article or headline below. Our neural engine will analyze linguistic patterns to determine its
+                authenticity.</p>
+        </header>
+
+        {% if not model_loaded %}
+        <div class="alert danger-alert glass-panel">
+            <div class="alert-icon"><i class="ph-fill ph-warning-circle"></i></div>
+            <div class="alert-content">
+                <strong>System Offline:</strong> The ML model is not trained yet. Run
+                <code>python fake_news_detector.py</code> securely on the backend.
+            </div>
+        </div>
+        {% endif %}
+
+        <main class="app-card glass-panel">
+            <div class="input-section">
+                <div class="input-header">
+                    <label for="newsInput">Source Text</label>
+                    <button id="clearBtn" class="icon-btn" title="Clear text"><i class="ph ph-trash"></i></button>
+                </div>
+                <div class="textarea-wrapper">
+                    <textarea id="newsInput"
+                        placeholder="e.g. Breaking: Scientists claim the moon is made of green cheese..."
+                        rows="6"></textarea>
+                    <div class="textarea-glow"></div>
+                </div>
+            </div>
+
+            <div class="action-section">
+                <button id="predictBtn" class="btn primary-btn glow-btn" {% if not model_loaded %}disabled{% endif %}>
+                    <span>Analyze Content</span>
+                    <i class="ph-bold ph-arrow-right"></i>
+                </button>
+            </div>
+
+            <!-- Loading State -->
+            <div id="loadingIndicator" class="loading-state hidden">
+                <div class="radar-spinner"></div>
+                <p>Running semantic analysis...</p>
+            </div>
+        </main>
+
+        <!-- Result Card -->
+        <div id="resultCard" class="result-card glass-panel hidden">
+            <div class="result-header">
+                <div id="resultIcon" class="result-icon"></div>
+                <h2>Authenticity Score: <span id="resultLabel" class="result-badge"></span></h2>
+            </div>
+            <div class="result-body">
+                <p id="resultMessage"></p>
+            </div>
+            <button id="resetBtn" class="btn secondary-btn mt-4">Analyze Another</button>
+        </div>
+
+    </div>
+
+    <script>
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            document.getElementById('newsInput').value = '';
+            document.getElementById('newsInput').focus();
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            document.getElementById('resultCard').classList.add('hidden');
+            document.querySelector('.app-card').classList.remove('hidden');
+            // document.getElementById('newsInput').value = '';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+
+        document.getElementById('predictBtn').addEventListener('click', async () => {
+            const text = document.getElementById('newsInput').value;
+            const btn = document.getElementById('predictBtn');
+            const appCard = document.querySelector('.app-card');
+            const loading = document.getElementById('loadingIndicator');
+            const resultCard = document.getElementById('resultCard');
+            const resultLabel = document.getElementById('resultLabel');
+            const resultMessage = document.getElementById('resultMessage');
+            const resultIcon = document.getElementById('resultIcon');
+
+            if (!text.trim()) {
+                const textarea = document.getElementById('newsInput');
+                textarea.classList.add('shake');
+                setTimeout(() => textarea.classList.remove('shake'), 500);
+                return;
+            }
+
+            // Enter loading state
+            btn.classList.add('hidden');
+            loading.classList.remove('hidden');
+            resultCard.classList.add('hidden');
+
+            // Wait slightly for visual flair even if API is instant
+            await new Promise(r => setTimeout(r, 600));
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text: text })
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    alert('Error: ' + data.error);
+                    btn.classList.remove('hidden');
+                    loading.classList.add('hidden');
+                } else if (data.status === 'success') {
+                    // Hide input form gracefully
+                    appCard.classList.add('hidden');
+
+                    // Setup classes based on prediction
+                    resultCard.className = 'result-card glass-panel'; // Reset
+                    resultLabel.innerText = data.prediction;
+
+                    if (data.prediction === 'REAL') {
+                        resultCard.classList.add('is-real');
+                        resultIcon.innerHTML = '<i class="ph-fill ph-check-circle"></i>';
+                        resultMessage.innerText = "Analysis identifies strong factual markers. This aligns with authentic linguistic patterns.";
+                    } else {
+                        resultCard.classList.add('is-fake');
+                        resultIcon.innerHTML = '<i class="ph-fill ph-warning-octagon"></i>';
+                        resultMessage.innerText = "High probability of fabricated content. The linguistic structure matches patterns commonly found in misinformation.";
+                    }
+
+                    // Show result
+                    resultCard.classList.remove('hidden');
+                }
+            } catch (error) {
+                alert('Connection error: ' + error);
+                btn.classList.remove('hidden');
+            } finally {
+                loading.classList.add('hidden');
+                btn.classList.remove('hidden'); // Reset for next time
+            }
+        });
+    </script>
+</body>
+
+</html>
